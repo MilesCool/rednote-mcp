@@ -2,7 +2,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { searchXiaohongshu } from "./xiaohongshu.js";
+import { searchXiaohongshu, listFavorites } from "./xiaohongshu.js";
 import { z } from "zod";
 import { text } from "stream/consumers";
 
@@ -128,6 +128,80 @@ server.tool(
         content: [{ 
           type: "text", 
           text: `Error searching Xiaohongshu content: ${error instanceof Error ? error.message : String(error)}`
+        }],
+        isError: true
+      };
+    }
+  }
+);
+
+server.tool(
+  "list_favorites",
+  "Lists notes the logged-in user has favorited (收藏) on Xiaohongshu",
+  {
+    count: z.number().optional().default(20).describe("Number of favorited notes to return"),
+    fetchDetails: z.boolean().optional().default(false).describe("If true, open each note to extract full content, tags, images, and interaction counts (slower).")
+  },
+  async (params: { count: number; fetchDetails: boolean }, extra) => {
+    const { count, fetchDetails } = params;
+    try {
+      const results = await listFavorites(count, fetchDetails);
+
+      const contentBlocks: ContentBlock[] = [];
+      contentBlocks.push({
+        type: "text",
+        text: `# Xiaohongshu Favorites\n\nFound ${results.length} favorited notes.`
+      });
+
+      for (let i = 0; i < results.length; i++) {
+        const note = results[i];
+        let noteText = `## ${i + 1}. ${note.title}\n\n`;
+        noteText += `**Author:** ${note.author}`;
+        if (note.authorDesc) noteText += ` (${note.authorDesc})`;
+        noteText += '\n\n';
+
+        const interactionInfo: string[] = [];
+        if (typeof note.likes !== 'undefined') interactionInfo.push(`👍 ${note.likes}`);
+        if (typeof note.collects !== 'undefined') interactionInfo.push(`⭐ ${note.collects}`);
+        if (typeof note.comments !== 'undefined') interactionInfo.push(`💬 ${note.comments}`);
+        if (interactionInfo.length > 0) {
+          noteText += `**Interactions:** ${interactionInfo.join(' · ')}\n\n`;
+        }
+
+        if (note.content && note.content.trim()) {
+          noteText += `### Content\n${note.content.trim()}\n\n`;
+        }
+
+        if (note.tags && note.tags.length > 0) {
+          noteText += `**Tags:** ${note.tags.map(t => `#${t}`).join(' ')}\n\n`;
+        }
+
+        noteText += `**Link:** ${note.link}`;
+
+        contentBlocks.push({ type: "text", text: noteText });
+
+        if (note.images && note.images.length > 0) {
+          for (let j = 0; j < note.images.length; j++) {
+            contentBlocks.push({
+              type: "resource",
+              resource: {
+                uri: note.images[j],
+                text: `Image ${j + 1} for note: "${note.title}"`
+              }
+            });
+          }
+        }
+
+        contentBlocks.push({ type: "text", text: "\n\n---\n\n" });
+      }
+
+      return { content: contentBlocks };
+    } catch (error) {
+      console.error("Xiaohongshu list_favorites error:", error);
+      return {
+        content: [{
+          type: "text",
+          text: `Error listing favorites: ${error instanceof Error ? error.message : String(error)}`
         }],
         isError: true
       };

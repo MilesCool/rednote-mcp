@@ -569,6 +569,173 @@ async function handleLogin(browser: Browser): Promise<boolean> {
   }
 }
 
+// Navigate from explore/home to the logged-in user's own profile page
+async function navigateToMyProfile(page: Page): Promise<void> {
+  // Only trust profile links from navigation/account UI. Feed cards also link to
+  // /user/profile/ for note authors, so falling back to arbitrary profile links
+  // can navigate to the wrong user's page.
+  const profileHref = await page.evaluate(() => {
+    const candidates = Array.from(document.querySelectorAll('a[href*="/user/profile/"]')) as HTMLAnchorElement[];
+
+    const navSelector = [
+      '.side-bar',
+      '[class*="side"]',
+      'nav',
+      'header',
+      '.user',
+      '.user-info',
+      '.profile',
+      '.channel-list'
+    ].join(',');
+
+    const feedSelector = [
+      '.feeds-container',
+      '.note-item',
+      '#noteContainer',
+      '[class*="feed"]',
+      '[class*="waterfall"]'
+    ].join(',');
+
+    for (const anchor of candidates) {
+      const rect = anchor.getBoundingClientRect();
+      const isVisible = rect.width > 0 && rect.height > 0;
+      const isInAccountNav = Boolean(anchor.closest(navSelector));
+      const isInFeed = Boolean(anchor.closest(feedSelector));
+
+      if (isVisible && isInAccountNav && !isInFeed) {
+        return anchor.href;
+      }
+    }
+
+    return null;
+  });
+
+  if (!profileHref) {
+    throw new Error('Could not find logged-in user profile link in navigation UI');
+  }
+
+  await page.goto(profileHref, { timeout: 30000, waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2000);
+}
+
+// Click the 收藏 (favorites) tab on the profile page
+async function clickFavoritesTab(page: Page): Promise<void> {
+  // Try a few selector strategies — Xiaohongshu's class names shift over time
+  const candidates = [
+    'div.reds-tab-item:has-text("收藏")',
+    '.reds-tabs-list .reds-tab-item:has-text("收藏")',
+    '.tab-item:has-text("收藏")',
+    'text=收藏',
+  ];
+
+  for (const selector of candidates) {
+    try {
+      const el = page.locator(selector).first();
+      if (await el.count() > 0) {
+        await el.click({ timeout: 5000 });
+        await page.waitForTimeout(2000);
+        return;
+      }
+    } catch {
+      // try next
+    }
+  }
+
+  throw new Error('Could not find 收藏 tab on profile page — selectors may need updating');
+}
+
+// List favorited notes from the logged-in user's profile
+export async function listFavorites(count: number = 20, fetchDetails: boolean = false): Promise<RedBookNote[]> {
+  let browser: Browser | null = null;
+
+  try {
+    console.error(`Listing favorites: count=${count}, fetchDetails=${fetchDetails}`);
+
+    const needLogin = !await cookiesExist();
+
+    browser = await chromium.launch({ headless: !needLogin });
+
+    if (needLogin) {
+      const loginSuccess = await handleLogin(browser);
+      if (!loginSuccess) {
+        throw new Error('User login failed, unable to list favorites');
+      }
+    }
+
+    await browser.close();
+    browser = await chromium.launch({ headless: true });
+
+    let context = await browser.newContext({
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+    });
+
+    await loadCookies(context);
+    let page = await context.newPage();
+
+    await page.goto('https://www.xiaohongshu.com/explore');
+    await page.waitForTimeout(5000);
+
+    const isLoggedIn = await checkLoginStatus(page);
+
+    if (!isLoggedIn) {
+      console.error('Cookies expired, re-login required');
+      await context.close();
+      await browser.close();
+
+      browser = await chromium.launch({ headless: false });
+      const loginSuccess = await handleLogin(browser);
+      if (!loginSuccess) {
+        throw new Error('User login failed, unable to list favorites');
+      }
+
+      await browser.close();
+      browser = await chromium.launch({ headless: true });
+      context = await browser.newContext({
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+      });
+      await loadCookies(context);
+      page = await context.newPage();
+      await page.goto('https://www.xiaohongshu.com/explore');
+      await page.waitForTimeout(5000);
+    }
+
+    // Go to my own profile, then click 收藏 tab
+    await navigateToMyProfile(page);
+    await clickFavoritesTab(page);
+
+    // Scroll to load enough cards
+    if (count > 6) {
+      await autoScroll(page);
+    }
+
+    let notes: RedBookNote[];
+
+    if (fetchDetails) {
+      // Reuse existing concurrent detail-fetching pipeline
+      notes = await extractNotes(page, count, context);
+    } else {
+      // Fast path: just card-level info from the profile page
+      const links = await extractNoteLinks(page, count);
+      notes = links.map(l => ({
+        title: l.title,
+        content: '',
+        author: l.author,
+        link: l.link,
+      }));
+    }
+
+    await saveCookies(context);
+    return notes;
+  } catch (error) {
+    console.error('Error listing favorites:', error);
+    throw error;
+  } finally {
+    if (browser) {
+      await browser.close();
+    }
+  }
+}
+
 // Add function to save note data to JSON file
 async function saveNotesToFile(notes: RedBookNote[], keyword: string): Promise<void> {
   try {
