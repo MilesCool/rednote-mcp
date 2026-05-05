@@ -571,19 +571,47 @@ async function handleLogin(browser: Browser): Promise<boolean> {
 
 // Navigate from explore/home to the logged-in user's own profile page
 async function navigateToMyProfile(page: Page): Promise<void> {
-  // Find a /user/profile/ link in the side-bar / nav (not from feed cards)
+  // Only trust profile links from navigation/account UI. Feed cards also link to
+  // /user/profile/ for note authors, so falling back to arbitrary profile links
+  // can navigate to the wrong user's page.
   const profileHref = await page.evaluate(() => {
     const candidates = Array.from(document.querySelectorAll('a[href*="/user/profile/"]')) as HTMLAnchorElement[];
-    for (const a of candidates) {
-      if (a.closest('.side-bar, .user, nav, header, .channel-list')) {
-        return a.href;
+
+    const navSelector = [
+      '.side-bar',
+      '[class*="side"]',
+      'nav',
+      'header',
+      '.user',
+      '.user-info',
+      '.profile',
+      '.channel-list'
+    ].join(',');
+
+    const feedSelector = [
+      '.feeds-container',
+      '.note-item',
+      '#noteContainer',
+      '[class*="feed"]',
+      '[class*="waterfall"]'
+    ].join(',');
+
+    for (const anchor of candidates) {
+      const rect = anchor.getBoundingClientRect();
+      const isVisible = rect.width > 0 && rect.height > 0;
+      const isInAccountNav = Boolean(anchor.closest(navSelector));
+      const isInFeed = Boolean(anchor.closest(feedSelector));
+
+      if (isVisible && isInAccountNav && !isInFeed) {
+        return anchor.href;
       }
     }
-    return candidates.length > 0 ? candidates[0].href : null;
+
+    return null;
   });
 
   if (!profileHref) {
-    throw new Error('Could not find profile link — make sure you are logged in');
+    throw new Error('Could not find logged-in user profile link in navigation UI');
   }
 
   await page.goto(profileHref, { timeout: 30000, waitUntil: 'domcontentloaded' });

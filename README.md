@@ -185,7 +185,7 @@ rednote-mcp/
 - Favorites require a logged-in account and access to the profile favorites tab.
 - Search/detail extraction uses browser automation and can be slower than an API.
 - Concurrent detail loading is intentionally limited to reduce platform pressure.
-- The current package metadata declares the license as `ISC`; check `package.json` for authoritative package metadata.
+- License metadata is currently inconsistent: [LICENSE](LICENSE) contains MIT terms, while `package.json` declares `ISC`. Resolve this before publishing or redistributing packages that depend on machine-readable license metadata.
 
 ## Disclaimer
 
