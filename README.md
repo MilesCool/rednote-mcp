@@ -174,8 +174,44 @@ rednote-mcp/
 - `pnpm build` - Build TypeScript to JavaScript
 - `pnpm start` - Run the built MCP server
 - `pnpm dev` - Development mode with auto-reload
-- `pnpm test` - Run tests (if available)
+- `pnpm test` - Run tests
+- `pnpm test:commit-msg` - Run commit message normalizer tests
+- `pnpm hooks:install` - Configure Git to use repository-local hooks
 - `pnpm clean` - Clean build directory
+
+### Commit Message Format
+
+This repository uses a local `commit-msg` hook to enforce and lightly normalize
+Conventional Commit headers.
+
+Install the hooks after cloning or when hook configuration is missing:
+
+```bash
+pnpm hooks:install
+```
+
+Accepted commit headers use:
+
+```text
+type(scope)!: subject
+```
+
+The scope and `!` marker are optional. The subject must be non-empty. Accepted
+types are `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `build`, `ci`,
+`perf`, and `style`.
+
+Examples:
+
+```text
+feat(search): add keyword filters
+fix!: remove deprecated cookie handling
+docs: update setup instructions
+```
+
+The hook lowercases accepted commit types, trims the header, and normalizes
+spacing after the colon. Git-generated merge, revert, fixup, and squash commits
+are skipped. Messages that cannot be normalized safely are rejected with examples
+so the header can be corrected and committed again.
 
 ## Troubleshooting
 

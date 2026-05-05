@@ -7,7 +7,11 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "dev": "tsc -w"
+    "dev": "tsc -w",
+    "test": "node scripts/test-commit-message-normalizer.js",
+    "test:commit-msg": "node scripts/test-commit-message-normalizer.js",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "keywords": ["mcp", "xiaohongshu", "redbook"],
   "author": "",
