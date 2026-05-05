@@ -1,195 +1,192 @@
-# RedNote MCP - Xiaohongshu Content Search Tool
+# RedNote MCP
 
-## Overview
+Model Context Protocol (MCP) server for searching Xiaohongshu (RedNote) and listing the logged-in user's favorited notes.
 
-RedNote MCP is a Model Context Protocol (MCP) server for searching and retrieving content from Xiaohongshu (Red Book) platform. It provides intelligent content extraction with automatic login management and parallel processing capabilities.
+## Scope
+
+This documentation backfill covers the current `rednote-mcp` Git repository only. The parent task directory, `/Volumes/Portal_SSD/pojo`, is not itself a Git repository.
 
 ## Features
 
-- **Smart Search**: Keyword-based content search on Xiaohongshu
-- **Auto Login**: Automatic cookie management and login handling
-- **Parallel Processing**: Efficient concurrent content retrieval
-- **Rich Data Extraction**:
-  - Note titles and content
-  - Author information and descriptions
-  - Interaction metrics (likes, favorites, comments)
-  - Images and hashtags
-  - Direct note links
+- Search Xiaohongshu notes by keyword.
+- List the logged-in user's favorited notes.
+- Reuse Xiaohongshu login cookies between runs.
+- Return note text plus image resources through MCP content blocks.
+- Fetch note details concurrently, limited to 3 workers for search/detail loading.
 
-## Technical Stack
+## Requirements
 
-- **Runtime**: Node.js with TypeScript
-- **Browser Automation**: Playwright
-- **Protocol**: Model Context Protocol (MCP) SDK
-- **Validation**: Zod schema validation
-- **Package Manager**: pnpm
+- Node.js 18 or newer.
+- pnpm. This repository records `pnpm@10.7.1` in `package.json`.
+- Playwright browser binaries.
+- A Xiaohongshu account for authenticated access.
 
-## Data Structure
+## Setup
 
-```typescript
-interface RedBookNote {
-  title: string;        // Note title
-  content: string;      // Note content
-  author: string;       // Author name
-  authorDesc?: string;  // Author description
-  link: string;         // Note URL
-  likes?: number;       // Like count
-  collects?: number;    // Favorite count
-  comments?: number;    // Comment count
-  tags?: string[];      // Hashtag list
-  images?: string[];    // Image URLs (WebP format)
-}
-```
-
-## Installation
-
-### Prerequisites
-- Node.js 18+ 
-- pnpm package manager
-
-### Setup
-
-1. Clone the repository:
-```bash
-git clone <repository-url>
-cd rednote-mcp
-```
-
-2. Install dependencies:
 ```bash
 pnpm install
-```
-
-3. Install Playwright browsers:
-```bash
 pnpm exec playwright install
-```
-
-4. Build the project:
-```bash
 pnpm build
 ```
 
-## Usage
-
-### Running the MCP Server
+## Scripts
 
 ```bash
-pnpm start
+pnpm build   # Compile TypeScript into dist/
+pnpm start   # Run node dist/index.js
+pnpm dev     # Run TypeScript in watch mode
 ```
 
-### Development Mode
-
-```bash
-pnpm dev
-```
-
-### Testing
-
-```bash
-pnpm test
-```
+There are no `pnpm test` or `pnpm clean` scripts in the current `package.json`.
 
 ## MCP Client Configuration
 
-### Claude Desktop
+Build the project before configuring an MCP client. The compiled server entry point is `dist/index.js`.
 
-Add the following configuration to your Claude Desktop config file:
+Claude Desktop config locations:
 
-**Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
-**macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+
+macOS or Linux example:
 
 ```json
 {
   "mcpServers": {
     "rednote-mcp": {
       "command": "node",
-      "args": [
-        "C:\\ABSOLUTE\\PATH\\TO\\rednote-mcp\\build\\index.js"
-      ]
+      "args": ["/absolute/path/to/rednote-mcp/dist/index.js"]
     }
   }
 }
 ```
 
-**For macOS/Linux users:**
+Windows example:
+
 ```json
 {
   "mcpServers": {
     "rednote-mcp": {
       "command": "node",
-      "args": [
-        "/absolute/path/to/rednote-mcp/build/index.js"
-      ]
+      "args": ["C:\\ABSOLUTE\\PATH\\TO\\rednote-mcp\\dist\\index.js"]
     }
   }
 }
 ```
 
-Replace the path with your actual project directory.
+For other MCP clients, run the same built server file with stdio transport:
 
-### Other MCP Clients
-
-For other MCP-compatible clients, use the built server file:
 ```bash
-node build/index.js
+node dist/index.js
 ```
 
-## Tool Usage
+## Tools
 
-Once configured, you can use the search tool in your MCP client:
+### `search_xiaohongshu`
 
+Searches Xiaohongshu for notes matching a query.
+
+Parameters:
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `query` | string | required | Search query. |
+| `count` | number | `10` | Number of notes to return. |
+
+Output:
+
+- A text header with the query and result count.
+- One text block per note, including title, author, optional author description, interaction counts when available, content, tags, and original link.
+- One resource block per image URL when images are available.
+- Error responses are returned as MCP text content with `isError: true`.
+
+Example request:
+
+```text
+Search Xiaohongshu for "Shanghai coffee" and return 5 notes.
 ```
-Search for "food recommendation" on Xiaohongshu
+
+### `list_favorites`
+
+Lists notes favorited by the logged-in Xiaohongshu user.
+
+Parameters:
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `count` | number | `20` | Number of favorited notes to return. |
+| `fetchDetails` | boolean | `false` | When true, opens each note to extract full content, tags, images, and interaction counts. This is slower. |
+
+Output:
+
+- A text header with the number of favorited notes found.
+- One text block per note, including title, author, link, and any details that were available.
+- Image resource blocks when `fetchDetails` is true and image URLs are found.
+- Error responses are returned as MCP text content with `isError: true`.
+
+## Data Shape
+
+The scraper returns `RedBookNote` objects internally:
+
+```typescript
+interface RedBookNote {
+  title: string;
+  content: string;
+  author: string;
+  authorDesc?: string;
+  link: string;
+  likes?: number;
+  collects?: number;
+  comments?: number;
+  tags?: string[];
+  images?: string[];
+}
 ```
 
-The tool will return structured data including titles, content, author information, and images.
+MCP clients receive formatted text blocks and image resource blocks rather than this raw interface directly.
 
-## Important Notes
+## Login and Local Files
 
-- **First Run**: Manual login to Xiaohongshu is required on first use
-- **Performance**: Initial searches may take 30-60 seconds due to browser startup and content loading
-- **Rate Limiting**: Concurrent requests are limited to 3 to avoid platform restrictions
-- **Image Format**: Images are provided in WebP format
-- **Cookie Management**: Login state is automatically saved and reused
+On first use, or when saved cookies are missing or expired, the server starts a headed Playwright browser and waits up to 5 minutes for manual Xiaohongshu login. After a successful login it saves cookies and future runs use headless browser sessions.
 
-## Development
+Generated local paths:
 
-### Project Structure
-```
+- `cookies/xiaohongshu-cookies.json`: saved Xiaohongshu cookies, created automatically.
+- `dist/`: compiled JavaScript output from `pnpm build`.
+- `results/`: supported by an internal helper for JSON result export, but the current MCP tools do not call that helper.
+
+Do not commit generated cookies. Delete `cookies/` if login state is stale and you need to authenticate again.
+
+## Project Structure
+
+```text
 rednote-mcp/
 ├── src/
-│   ├── index.ts          # MCP server entry point
-│   └── xiaohongshu.ts    # Core scraping logic
-├── cookies/              # Auto-generated cookie storage
-├── results/              # Optional: saved search results
-├── build/                # Compiled JavaScript output
+│   ├── index.ts          # MCP server and tool registration
+│   └── xiaohongshu.ts    # Playwright scraping and login logic
+├── cookies/              # Generated cookie storage
+├── dist/                 # Generated build output
 ├── package.json
 ├── tsconfig.json
 └── README.md
 ```
 
-### Available Scripts
-
-- `pnpm build` - Build TypeScript to JavaScript
-- `pnpm start` - Run the built MCP server
-- `pnpm dev` - Development mode with auto-reload
-- `pnpm test` - Run tests (if available)
-- `pnpm clean` - Clean build directory
-
 ## Troubleshooting
 
-### Common Issues
+- Browser binaries are missing: run `pnpm exec playwright install`.
+- Login prompt keeps appearing: delete `cookies/` and run the tool again so it can open a browser for a fresh login.
+- MCP client cannot start the server: run `pnpm build` and verify the config points to `dist/index.js`.
+- Requests time out: increase the MCP client timeout. Browser startup, login checks, scrolling, and detail extraction can take tens of seconds.
+- Empty or partial results: Xiaohongshu page markup and anti-automation behavior can change; selectors may need updates.
 
-1. **Login Required**: If you see login prompts, delete the `cookies/` directory and restart
-2. **Timeout Errors**: Increase the MCP client timeout settings
-3. **Browser Not Found**: Run `pnpm exec playwright install` to install browsers
-4. **Permission Errors**: Ensure the project directory has proper read/write permissions
+## Limitations
 
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+- The server depends on Xiaohongshu's current web UI selectors.
+- Favorites require a logged-in account and access to the profile favorites tab.
+- Search/detail extraction uses browser automation and can be slower than an API.
+- Concurrent detail loading is intentionally limited to reduce platform pressure.
+- The current package metadata declares the license as `ISC`; check `package.json` for authoritative package metadata.
 
 ## Disclaimer
 
-This tool is for educational and research purposes. Please respect Xiaohongshu's terms of service and rate limits when using this tool.
+This tool is for educational and research purposes. Respect Xiaohongshu's terms of service, privacy expectations, and rate limits.
