@@ -4,7 +4,6 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { searchXiaohongshu } from "./xiaohongshu.js";
 import { z } from "zod";
-import { text } from "stream/consumers";
 
 // Create MCP server
 const server = new McpServer({
@@ -32,13 +31,13 @@ server.tool(
   "Searches for content on Xiaohongshu (Red Note) based on a query",
   {
     query: z.string().describe("Search query for Xiaohongshu content"),
-    count: z.number().optional().default(10).describe("Number of results to return")
+    count: z.number().optional().default(10).describe("Number of results to return"),
   },
-  async (params: { query: string; count: number }, extra) => {
+  async (params: { query: string; count: number }) => {
     const { query, count } = params;
     try {
       console.error(`Searching Xiaohongshu: ${query}, Count: ${count}`);
-      
+
       // 1. Fetch search results from Xiaohongshu
       const results = await searchXiaohongshu(query, count);
 
@@ -48,33 +47,33 @@ server.tool(
       // Add a main header for the search results.
       contentBlocks.push({
         type: "text",
-        text: `# Xiaohongshu Search Results for "${query}"\n\nFound ${results.length} related notes.`
+        text: `# Xiaohongshu Search Results for "${query}"\n\nFound ${results.length} related notes.`,
       });
 
       // 3. Loop through each note to generate its corresponding text and image blocks.
       for (let i = 0; i < results.length; i++) {
         const note = results[i];
-        
+
         // --- Generate text content for the current note ---
         // Requirement: Add a number to each note title.
         let noteTextContent = `## ${i + 1}. ${note.title}\n\n`;
-        
+
         // Author information
         noteTextContent += `**Author:** ${note.author}`;
         if (note.authorDesc) {
           noteTextContent += ` (${note.authorDesc})`;
         }
         noteTextContent += '\n\n';
-        
+
         // Interaction data
-        const interactionInfo = [];
+        const interactionInfo: string[] = [];
         if (typeof note.likes !== 'undefined') interactionInfo.push(`👍 ${note.likes}`);
         if (typeof note.collects !== 'undefined') interactionInfo.push(`⭐ ${note.collects}`);
         if (typeof note.comments !== 'undefined') interactionInfo.push(`💬 ${note.comments}`);
         if (interactionInfo.length > 0) {
           noteTextContent += `**Interactions:** ${interactionInfo.join(' · ')}\n\n`;
         }
-        
+
         // Note content body
         noteTextContent += `### Content\n${note.content.trim()}\n\n`;
 
@@ -82,14 +81,14 @@ server.tool(
         if (note.tags && note.tags.length > 0) {
           noteTextContent += `**Tags:** ${note.tags.map(tag => `#${tag}`).join(' ')}\n\n`;
         }
-        
+
         // Original Link
         noteTextContent += `**Original Link:** ${note.link}`;
 
         // Add the formatted text block to the array
         contentBlocks.push({
           type: "text",
-          text: noteTextContent
+          text: noteTextContent,
         });
 
         // --- Generate resource links for images in the current note ---
@@ -104,8 +103,8 @@ server.tool(
               resource: {
                 uri: imageUrl,
                 // The 'text' property is required by the type definition.
-                text: `Image ${j + 1} for note: "${note.title}"`
-              }
+                text: `Image ${j + 1} for note: "${note.title}"`,
+              },
             });
           }
         }
@@ -113,26 +112,26 @@ server.tool(
         // Add a separator block to visually distinguish notes.
         contentBlocks.push({
           type: "text",
-          text: "\n\n---\n\n"
+          text: "\n\n---\n\n",
         });
       }
-      
+
       // 4. Return the structured JSON object containing all content blocks.
       return {
-        content: contentBlocks
+        content: contentBlocks,
       };
 
     } catch (error) {
       console.error("Xiaohongshu search error:", error);
       return {
-        content: [{ 
-          type: "text", 
-          text: `Error searching Xiaohongshu content: ${error instanceof Error ? error.message : String(error)}`
+        content: [{
+          type: "text",
+          text: `Error searching Xiaohongshu content: ${error instanceof Error ? error.message : String(error)}`,
         }],
-        isError: true
+        isError: true,
       };
     }
-  }
+  },
 );
 
 // Start server
@@ -147,4 +146,4 @@ async function main() {
   }
 }
 
-main(); 
+main();
