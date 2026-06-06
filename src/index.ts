@@ -86,29 +86,16 @@ server.tool(
         // Original Link
         noteTextContent += `**Original Link:** ${note.link}`;
 
+        // Inline image URLs into text instead of pushing invalid resource blocks
+        if (note.images && note.images.length > 0) {
+          noteTextContent += `\n\n**Images:**\n${note.images.map((u, j) => `${j + 1}. ${u}`).join('\n')}`;
+        }
+
         // Add the formatted text block to the array
         contentBlocks.push({
           type: "text",
           text: noteTextContent
         });
-
-        // --- Generate resource links for images in the current note ---
-        if (note.images && note.images.length > 0) {
-          for (let j = 0; j < note.images.length; j++) {
-            const imageUrl = note.images[j];
-
-            // Requirement: Number each image in its description text.
-            // Add each image as a separate resource link object.
-            contentBlocks.push({
-              type: "resource",
-              resource: {
-                uri: imageUrl,
-                // The 'text' property is required by the type definition.
-                text: `Image ${j + 1} for note: "${note.title}"`
-              }
-            });
-          }
-        }
 
         // Add a separator block to visually distinguish notes.
         contentBlocks.push({
